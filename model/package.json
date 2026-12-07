@@ -23,7 +23,8 @@
     "linter:check": "ts-builder linter --check",
     "formatter:check": "ts-builder formatter --check",
     "fmt": "ts-builder format",
-    "do-pack": "shx rm -f *.tgz && pnpm pack && shx mv *.tgz package.tgz"
+    "do-pack": "shx rm -f *.tgz && pnpm pack && shx mv *.tgz package.tgz",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@milaboratories/helpers": "catalog:",
@@ -35,10 +36,11 @@
   "devDependencies": {
     "@milaboratories/ts-builder": "catalog:",
     "@milaboratories/ts-configs": "catalog:",
-    "@platforma-sdk/block-tools": "catalog:"
+    "@platforma-sdk/block-tools": "catalog:",
+    "@types/node": "*",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@types/node": "*",
     "typescript": "*"
   }
 }

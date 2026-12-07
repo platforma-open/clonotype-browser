@@ -43,6 +43,7 @@ import {
 import { kind } from "@platforma-open/milaboratories.clonotype-browser-3.kind";
 import { Annotation, PAxisName, PColumnName, readAnnotation } from "./columns";
 import { blockDataModel } from "./dataModel";
+import { applyParams, deriveTemplateParams } from "./params";
 import type { BlockArgs, BlockData, SampleExportSelection } from "./types";
 
 export { blockDataModel, plRefToUniversalId } from "./dataModel";
@@ -81,14 +82,8 @@ const isDataset = (spec: PObjectSpec): boolean =>
 
 export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind })
 
-  // The inverse of `init`: the fields a template supplies, handed back exactly as they sit in
-  // live state. The dataset and subset are column ids, whose block ids the SDK rewrites on
-  // the way out and resolves again on the way in.
-  .templateParams((data) => ({
-    inputAnchor: data.inputAnchor,
-    filterRef: data.filterRef,
-    annotationSpecUi: data.annotationSpecUi,
-  }))
+  .templateParams(deriveTemplateParams)
+  .applyParams(applyParams)
 
   .args<BlockArgs>((data) => {
     if (data.inputAnchor === undefined) throw new Error("No input anchor");
