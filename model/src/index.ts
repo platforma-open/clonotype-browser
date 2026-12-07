@@ -6,10 +6,8 @@ import type {
   ColumnVisibilityRule,
   createPlDataTableOptionsV3,
   DatasetOption,
-  FilterSpecNode,
   InferOutputsType,
   PColumnSpec,
-  PlDataTableFilters,
   PlDataTableFilterSpecLeaf,
   PlDataTableStateV2,
   PlRef,
@@ -218,7 +216,7 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
       columns: subset ? [...secondaryColumns, subset] : secondaryColumns,
       primaryJoinType: "full",
       ...(subset
-        ? withSubsetFilter(ctx.data.overlapTableState, subset, ctx.data.inputAnchor)
+        ? withSubsetFilter(ctx.data.overlapTableState, subset)
         : { tableState: ctx.data.overlapTableState }),
       displayOptions: {
         visibility: [
@@ -256,7 +254,7 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     return createPlDataTableV3(ctx, {
       primaryColumns: primary,
       columns: [...secondary, subset],
-      ...withSubsetFilter(ctx.data.sampleTableState, subset, ctx.data.inputAnchor),
+      ...withSubsetFilter(ctx.data.sampleTableState, subset),
       displayOptions: { visibility: [hideSubsetColumn] },
     });
   })
@@ -481,36 +479,31 @@ function sampleTableColumns(inputAnchor: ColumnUniversalId) {
 
 /**
  * Table state and filters of the export table. The By sample table shows one
- * sample through a sheet, which reaches the table state as a top-level equality
- * filter on the sample axis; that filter is replaced by the export selection.
+ * sample through a sheet on the sample axis; that sheet is dropped and the
+ * export selection filters the samples instead.
  */
 function sampleExportFilters(
   tableState: PlDataTableStateV2,
   sampleAxis: AxisId,
   selection: SampleExportSelection,
   subset?: ColumnRecipe,
-): Pick<createPlDataTableOptionsV3, "tableState" | "filters"> {
+): Pick<createPlDataTableOptionsV3, "tableState" | "fixedFilters"> {
   const selectionFilter: PlDataTableFilterSpecLeaf | undefined =
     selection.type === "all"
       ? undefined
       : { type: "inSet", column: { type: "axis", id: sampleAxis }, value: selection.sampleIds };
   const subsetFilter = subset === undefined ? undefined : inSubset(subset);
+  const leaves = [selectionFilter, subsetFilter].filter((f) => f !== undefined);
   const state = upgradePlDataTableStateV2(tableState);
-  const params = state.pTableParams;
-  // The table has never been shown, so there is no user state to keep.
-  if (params.sourceId === null) {
-    const leaves = [selectionFilter, subsetFilter].filter((f) => f !== undefined);
-    return { filters: leaves.length > 0 ? { type: "and", filters: leaves } : undefined };
-  }
-  const userFilters = dropSampleSheetFilter(params.filters, sampleAxis);
   return {
     tableState: {
       ...state,
-      pTableParams: {
-        ...params,
-        filters: andFilter(andFilter(userFilters, selectionFilter), subsetFilter),
-      },
+      stateCache: state.stateCache.map((entry) => ({
+        ...entry,
+        sheetsState: entry.sheetsState.filter((sheet) => !matchAxisId(sampleAxis, sheet.axisId)),
+      })),
     },
+    fixedFilters: leaves.length > 0 ? { type: "and", filters: leaves } : undefined,
   };
 }
 
@@ -535,54 +528,14 @@ function inSubset(subset: ColumnRecipe): PlDataTableFilterSpecLeaf {
 }
 
 /**
- * The table state with the subset filter added on every render and never stored: it is not a user
- * filter, cannot be removed in the table, and follows a change of subset.
+ * The subset filter, added on every render and never stored: it is not a user filter,
+ * cannot be removed in the table, and follows a change of subset.
  */
 function withSubsetFilter(
   tableState: PlDataTableStateV2,
   subset: ColumnRecipe,
-  sourceId: string,
-): Pick<createPlDataTableOptionsV3, "tableState"> {
-  const leaf = inSubset(subset);
-  const state = upgradePlDataTableStateV2(tableState);
-  const params = state.pTableParams;
-  // Before the first save there are no params; the page's own sourceId keeps the UI state in step.
-  const base =
-    params.sourceId === null
-      ? { sourceId, hiddenColIds: null, sorting: null, filters: null, defaultFilters: null }
-      : params;
-  return {
-    tableState: { ...state, pTableParams: { ...base, filters: andFilter(base.filters, leaf) } },
-  };
-}
-
-function dropSampleSheetFilter(
-  filters: null | PlDataTableFilters,
-  sampleAxis: AxisId,
-): null | PlDataTableFilters {
-  if (filters === null || isSampleSheetFilter(filters, sampleAxis)) return null;
-  if (filters.type !== "and") return filters;
-  const kept = filters.filters.filter((f) => !isSampleSheetFilter(f, sampleAxis));
-  return kept.length === 0 ? null : { type: "and", filters: kept };
-}
-
-function isSampleSheetFilter(
-  node: FilterSpecNode<PlDataTableFilterSpecLeaf>,
-  sampleAxis: AxisId,
-): boolean {
-  return (
-    (node.type === "patternEquals" || node.type === "equal") &&
-    node.column.type === "axis" &&
-    matchAxisId(sampleAxis, node.column.id)
-  );
-}
-
-function andFilter(
-  filters: null | PlDataTableFilters,
-  leaf: undefined | PlDataTableFilterSpecLeaf,
-): null | PlDataTableFilters {
-  if (leaf === undefined) return filters;
-  return { type: "and", filters: filters === null ? [leaf] : [filters, leaf] };
+): Pick<createPlDataTableOptionsV3, "tableState" | "fixedFilters"> {
+  return { tableState, fixedFilters: { type: "and", filters: [inSubset(subset)] } };
 }
 
 /**
