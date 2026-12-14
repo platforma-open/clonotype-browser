@@ -1,6 +1,5 @@
 import type {
   AxesSpec,
-  AxisId,
   ColumnRecipe,
   ColumnUniversalId,
   ColumnVisibilityRule,
@@ -8,7 +7,6 @@ import type {
   DatasetOption,
   InferOutputsType,
   PColumnSpec,
-  PlDataTableFilterSpecLeaf,
   PlDataTableStateV2,
   PlRef,
   PObjectId,
@@ -34,17 +32,16 @@ import {
   hasSingleDataColumn,
   isPColumnSpec,
   isPlRef,
-  matchAxisId,
   plRefsEqual,
   TreeNodeAccessor,
   parseJsonSafely,
-  upgradePlDataTableStateV2,
 } from "@platforma-sdk/model";
 import { kind } from "@platforma-open/milaboratories.clonotype-browser-3.kind";
 import { Annotation, PAxisName, PColumnName, readAnnotation } from "./columns";
 import { blockDataModel } from "./dataModel";
 import { applyParams, deriveTemplateParams } from "./params";
-import type { BlockArgs, BlockData, SampleExportSelection } from "./types";
+import { inSubset, sampleExportFilters } from "./tableFilters";
+import type { BlockArgs, BlockData } from "./types";
 
 export { blockDataModel, plRefToUniversalId } from "./dataModel";
 
@@ -472,36 +469,6 @@ function sampleTableColumns(inputAnchor: ColumnUniversalId) {
   };
 }
 
-/**
- * Table state and filters of the export table. The By sample table shows one
- * sample through a sheet on the sample axis; that sheet is dropped and the
- * export selection filters the samples instead.
- */
-function sampleExportFilters(
-  tableState: PlDataTableStateV2,
-  sampleAxis: AxisId,
-  selection: SampleExportSelection,
-  subset?: ColumnRecipe,
-): Pick<createPlDataTableOptionsV3, "tableState" | "fixedFilters"> {
-  const selectionFilter: PlDataTableFilterSpecLeaf | undefined =
-    selection.type === "all"
-      ? undefined
-      : { type: "inSet", column: { type: "axis", id: sampleAxis }, value: selection.sampleIds };
-  const subsetFilter = subset === undefined ? undefined : inSubset(subset);
-  const leaves = [selectionFilter, subsetFilter].filter((f) => f !== undefined);
-  const state = upgradePlDataTableStateV2(tableState);
-  return {
-    tableState: {
-      ...state,
-      stateCache: state.stateCache.map((entry) => ({
-        ...entry,
-        sheetsState: entry.sheetsState.filter((sheet) => !matchAxisId(sampleAxis, sheet.axisId)),
-      })),
-    },
-    fixedFilters: leaves.length > 0 ? { type: "and", filters: leaves } : undefined,
-  };
-}
-
 /** The subset column picked with the dataset; an error once it is gone, rather than the full dataset. */
 function subsetColumn(filterRef: ColumnUniversalId | undefined): ColumnRecipe | undefined {
   if (filterRef === undefined) return undefined;
@@ -516,11 +483,6 @@ const hideSubsetColumn: ColumnVisibilityRule = {
   match: { annotations: { [Annotation.IsSubset]: "true" } },
   visibility: "hidden",
 };
-
-/** Keeps the rows whose clonotype is in the subset. */
-function inSubset(subset: ColumnRecipe): PlDataTableFilterSpecLeaf {
-  return { type: "isNotNA", column: { type: "column", id: subset.id } };
-}
 
 /**
  * The subset filter, added on every render and never stored: it is not a user filter,
