@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.clonotype-browser-3
 
+## 2.4.0
+
+### Patch Changes
+
+- 8ce55ec: The block puts template params onto existing data: the dataset, subset and annotation script come from the params, and the table states, settings panel and export selection are kept.
+- a823df2: Upgrade the SDK to 1.97. The subset and export selection filters now reach the tables as fixed filters, and the export drops the sample sheet from the table state.
+
 ## 2.3.2
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @platforma-open/milaboratories.clonotype-browser-3.ui
 
+## 2.4.0
+
+### Patch Changes
+
+- a823df2: Upgrade the SDK to 1.97. The subset and export selection filters now reach the tables as fixed filters, and the export drops the sample sheet from the table state.
+- Updated dependencies [8ce55ec]
+- Updated dependencies [a823df2]
+  - @platforma-open/milaboratories.clonotype-browser-3.model@2.4.0
+
 ## 2.3.2
 
 ### Patch Changes
