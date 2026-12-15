@@ -7,6 +7,7 @@ import {
   type PlRef,
 } from "@platforma-sdk/model";
 import { kind } from "@platforma-open/milaboratories.clonotype-browser-3.kind";
+import { emptyAnnotationSpec } from "./params";
 import type { AnnotationSpecUi, BlockData, LegacyBlockArgs, LegacyUiState } from "./types";
 
 /**
@@ -61,16 +62,13 @@ export const blockDataModel = new DataModelBuilder({ kind })
     ...prev,
     sampleExport: { type: "samples", sampleIds: [] },
   }))
-  // The init params are stored exactly as they arrive. `params` is absent for a
-  // block created from the UI, so each keeps its empty default — a fresh browser
-  // with nothing picked and nothing annotated.
-  .init(({ params }) => ({
-    inputAnchor: params?.inputAnchor,
-    filterRef: params?.filterRef,
+  // A fresh browser with nothing picked and nothing annotated. Params reach the data
+  // through `applyParams`, on top of these defaults.
+  .init(() => ({
     settingsOpen: true,
     overlapTableState: createPlDataTableStateV2(),
     sampleTableState: createPlDataTableStateV2(),
     statsTableState: createPlDataTableStateV2(),
-    annotationSpecUi: params?.annotationSpecUi ?? { title: "", steps: [] },
+    annotationSpecUi: emptyAnnotationSpec(),
     sampleExport: { type: "samples", sampleIds: [] },
   }));

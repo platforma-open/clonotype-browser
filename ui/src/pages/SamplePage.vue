@@ -27,7 +27,8 @@ const tableSettings = usePlDataTableSettingsV2({
 const currentSampleId = computed(() => {
   const state = upgradePlDataTableStateV2(app.model.data.sampleTableState);
   const sourceId = state.pTableParams.sourceId;
-  const picked = state.stateCache.find((e) => e.sourceId === sourceId)?.sheetsState[0]?.value;
+  const pick = state.stateCache.find((e) => e.sourceId === sourceId)?.sheetsState[0];
+  const picked = pick !== undefined && "value" in pick ? pick.value : undefined;
   const sheet = app.model.outputs.sampleTableSheets?.[0];
   const value = picked ?? sheet?.defaultValue ?? sheet?.options[0]?.value;
   return value === undefined ? undefined : String(value);

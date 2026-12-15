@@ -1,16 +1,12 @@
 import type {
   AxesSpec,
-  AxisId,
   ColumnRecipe,
   ColumnUniversalId,
   ColumnVisibilityRule,
   createPlDataTableOptionsV3,
   DatasetOption,
-  FilterSpecNode,
   InferOutputsType,
   PColumnSpec,
-  PlDataTableFilters,
-  PlDataTableFilterSpecLeaf,
   PlDataTableStateV2,
   PlRef,
   PObjectId,
@@ -36,16 +32,16 @@ import {
   hasSingleDataColumn,
   isPColumnSpec,
   isPlRef,
-  matchAxisId,
   plRefsEqual,
   TreeNodeAccessor,
   parseJsonSafely,
-  upgradePlDataTableStateV2,
 } from "@platforma-sdk/model";
 import { kind } from "@platforma-open/milaboratories.clonotype-browser-3.kind";
 import { Annotation, PAxisName, PColumnName, readAnnotation } from "./columns";
 import { blockDataModel } from "./dataModel";
-import type { BlockArgs, BlockData, SampleExportSelection } from "./types";
+import { applyParams, deriveTemplateParams } from "./params";
+import { inSubset, sampleExportFilters } from "./tableFilters";
+import type { BlockArgs, BlockData } from "./types";
 
 export { blockDataModel, plRefToUniversalId } from "./dataModel";
 
@@ -83,14 +79,8 @@ const isDataset = (spec: PObjectSpec): boolean =>
 
 export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind })
 
-  // The inverse of `init`: the fields a template supplies, handed back exactly as they sit in
-  // live state. The dataset and subset are column ids, whose block ids the SDK rewrites on
-  // the way out and resolves again on the way in.
-  .templateParams((data) => ({
-    inputAnchor: data.inputAnchor,
-    filterRef: data.filterRef,
-    annotationSpecUi: data.annotationSpecUi,
-  }))
+  .templateParams(deriveTemplateParams)
+  .applyParams(applyParams)
 
   .args<BlockArgs>((data) => {
     if (data.inputAnchor === undefined) throw new Error("No input anchor");
@@ -218,7 +208,7 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
       columns: subset ? [...secondaryColumns, subset] : secondaryColumns,
       primaryJoinType: "full",
       ...(subset
-        ? withSubsetFilter(ctx.data.overlapTableState, subset, ctx.data.inputAnchor)
+        ? withSubsetFilter(ctx.data.overlapTableState, subset)
         : { tableState: ctx.data.overlapTableState }),
       displayOptions: {
         visibility: [
@@ -256,7 +246,7 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     return createPlDataTableV3(ctx, {
       primaryColumns: primary,
       columns: [...secondary, subset],
-      ...withSubsetFilter(ctx.data.sampleTableState, subset, ctx.data.inputAnchor),
+      ...withSubsetFilter(ctx.data.sampleTableState, subset),
       displayOptions: { visibility: [hideSubsetColumn] },
     });
   })
@@ -479,41 +469,6 @@ function sampleTableColumns(inputAnchor: ColumnUniversalId) {
   };
 }
 
-/**
- * Table state and filters of the export table. The By sample table shows one
- * sample through a sheet, which reaches the table state as a top-level equality
- * filter on the sample axis; that filter is replaced by the export selection.
- */
-function sampleExportFilters(
-  tableState: PlDataTableStateV2,
-  sampleAxis: AxisId,
-  selection: SampleExportSelection,
-  subset?: ColumnRecipe,
-): Pick<createPlDataTableOptionsV3, "tableState" | "filters"> {
-  const selectionFilter: PlDataTableFilterSpecLeaf | undefined =
-    selection.type === "all"
-      ? undefined
-      : { type: "inSet", column: { type: "axis", id: sampleAxis }, value: selection.sampleIds };
-  const subsetFilter = subset === undefined ? undefined : inSubset(subset);
-  const state = upgradePlDataTableStateV2(tableState);
-  const params = state.pTableParams;
-  // The table has never been shown, so there is no user state to keep.
-  if (params.sourceId === null) {
-    const leaves = [selectionFilter, subsetFilter].filter((f) => f !== undefined);
-    return { filters: leaves.length > 0 ? { type: "and", filters: leaves } : undefined };
-  }
-  const userFilters = dropSampleSheetFilter(params.filters, sampleAxis);
-  return {
-    tableState: {
-      ...state,
-      pTableParams: {
-        ...params,
-        filters: andFilter(andFilter(userFilters, selectionFilter), subsetFilter),
-      },
-    },
-  };
-}
-
 /** The subset column picked with the dataset; an error once it is gone, rather than the full dataset. */
 function subsetColumn(filterRef: ColumnUniversalId | undefined): ColumnRecipe | undefined {
   if (filterRef === undefined) return undefined;
@@ -529,60 +484,15 @@ const hideSubsetColumn: ColumnVisibilityRule = {
   visibility: "hidden",
 };
 
-/** Keeps the rows whose clonotype is in the subset. */
-function inSubset(subset: ColumnRecipe): PlDataTableFilterSpecLeaf {
-  return { type: "isNotNA", column: { type: "column", id: subset.id } };
-}
-
 /**
- * The table state with the subset filter added on every render and never stored: it is not a user
- * filter, cannot be removed in the table, and follows a change of subset.
+ * The subset filter, added on every render and never stored: it is not a user filter,
+ * cannot be removed in the table, and follows a change of subset.
  */
 function withSubsetFilter(
   tableState: PlDataTableStateV2,
   subset: ColumnRecipe,
-  sourceId: string,
-): Pick<createPlDataTableOptionsV3, "tableState"> {
-  const leaf = inSubset(subset);
-  const state = upgradePlDataTableStateV2(tableState);
-  const params = state.pTableParams;
-  // Before the first save there are no params; the page's own sourceId keeps the UI state in step.
-  const base =
-    params.sourceId === null
-      ? { sourceId, hiddenColIds: null, sorting: null, filters: null, defaultFilters: null }
-      : params;
-  return {
-    tableState: { ...state, pTableParams: { ...base, filters: andFilter(base.filters, leaf) } },
-  };
-}
-
-function dropSampleSheetFilter(
-  filters: null | PlDataTableFilters,
-  sampleAxis: AxisId,
-): null | PlDataTableFilters {
-  if (filters === null || isSampleSheetFilter(filters, sampleAxis)) return null;
-  if (filters.type !== "and") return filters;
-  const kept = filters.filters.filter((f) => !isSampleSheetFilter(f, sampleAxis));
-  return kept.length === 0 ? null : { type: "and", filters: kept };
-}
-
-function isSampleSheetFilter(
-  node: FilterSpecNode<PlDataTableFilterSpecLeaf>,
-  sampleAxis: AxisId,
-): boolean {
-  return (
-    (node.type === "patternEquals" || node.type === "equal") &&
-    node.column.type === "axis" &&
-    matchAxisId(sampleAxis, node.column.id)
-  );
-}
-
-function andFilter(
-  filters: null | PlDataTableFilters,
-  leaf: undefined | PlDataTableFilterSpecLeaf,
-): null | PlDataTableFilters {
-  if (leaf === undefined) return filters;
-  return { type: "and", filters: filters === null ? [leaf] : [filters, leaf] };
+): Pick<createPlDataTableOptionsV3, "tableState" | "fixedFilters"> {
+  return { tableState, fixedFilters: { type: "and", filters: [inSubset(subset)] } };
 }
 
 /**
