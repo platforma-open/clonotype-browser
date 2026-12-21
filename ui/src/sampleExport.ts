@@ -17,6 +17,7 @@ import {
   readAnnotationJson,
   XLSX_MAX_ROWS_PER_SHEET,
 } from "@platforma-sdk/model";
+import { resolveColumnLabels } from "@platforma-sdk/ui-vue";
 
 /**
  * Writes the table to a file the user picks, in the format of the file's
@@ -49,7 +50,8 @@ export async function exportSampleTable(
     throw new Error(`The file name must end in ${extensions.join(", ")}`);
   }
 
-  const columns = displayedColumns(specs, table.columnsMeta);
+  const columnsMeta = await resolveColumnLabels(table.fullPframeHandle, table.columnsMeta);
+  const columns = displayedColumns(specs, columnsMeta);
   await services.pframe.exportPTable(handle, {
     path,
     columnIndices: columns.map((c) => c.index),
@@ -78,7 +80,7 @@ type ExportColumn = { index: number; header: string; order: number };
  */
 function displayedColumns(
   specs: PTableColumnSpec[],
-  meta: PlDataTableColumnsMeta | undefined,
+  meta: PlDataTableColumnsMeta<string> | undefined,
 ): ExportColumn[] {
   const labeledAxes = specs.flatMap((s) =>
     s.type === "column" && isLabelColumn(s.spec) && s.spec.axesSpec.length === 1
