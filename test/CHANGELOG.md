@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.clonotype-browser-3.test
 
+## 2.0.16
+
+### Patch Changes
+
+- Updated dependencies [bb133e8]
+  - @platforma-open/milaboratories.clonotype-browser-3.model@2.4.1
+
 ## 2.0.15
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @platforma-open/milaboratories.clonotype-browser-3.model
 
+## 2.4.1
+
+### Patch Changes
+
+- bb133e8: Upgrade the SDK to 1.99. The sample export reads column labels through `resolveColumnLabels`, so a header that names the value of a split axis shows the value's label.
+
 ## 2.4.0
 
 ### Minor Changes
